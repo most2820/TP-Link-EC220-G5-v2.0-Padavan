@@ -1,0 +1,222 @@
+diff --git a/trunk/user/accel-pptpd/pptpd-1.3.3/plugins/Makefile b/trunk/user/accel-pptpd/pptpd-1.3.3/plugins/Makefile
+index 059cba11b..19fca8e6d 100644
+--- a/trunk/user/accel-pptpd/pptpd-1.3.3/plugins/Makefile
++++ b/trunk/user/accel-pptpd/pptpd-1.3.3/plugins/Makefile
+@@ -1,6 +1,6 @@
+ CC	= gcc
+ COPTS	= -O2 -g
+-CFLAGS	= $(COPTS) -I.. -I../../include -fPIC
++CFLAGS	= -std=gnu11 $(COPTS) -I.. -I../../include -fPIC
+ LDFLAGS	= -shared
+ LDADD   = -lutil
+ INSTALL	= install -o root
+diff --git a/trunk/user/httpd/variables.c b/trunk/user/httpd/variables.c
+index 65c7c7b54..db1a5d7a3 100644
+--- a/trunk/user/httpd/variables.c
++++ b/trunk/user/httpd/variables.c
+@@ -554,6 +554,7 @@
+ 			{"zapret_enable", "", NULL, EVM_RESTART_ZAPRET},
+ 			{"zapret_iface", "", NULL, EVM_RESTART_ZAPRET},
+ 			{"zapret_log", "", NULL, EVM_RESTART_ZAPRET},
++			{"zapret_auto", "", NULL, EVM_RESTART_ZAPRET},
+ 			{"zapret_strategy", "", NULL, EVM_RESTART_ZAPRET},
+ 			{"zapret_clients", "", NULL, FALSE},
+ 			{"zapret_clients_allowed", "", NULL, EVM_RESTART_ZAPRET},
+diff --git a/trunk/user/shared/defaults.c b/trunk/user/shared/defaults.c
+index ec983f008..34a17eb14 100644
+--- a/trunk/user/shared/defaults.c
++++ b/trunk/user/shared/defaults.c
+@@ -636,6 +636,7 @@ struct nvram_pair router_defaults[] = {
+ 	{ "zapret_enable", "0" },
+ 	{ "zapret_iface", "" },
+ 	{ "zapret_log", "0" },
++	{ "zapret_auto", "1" },
+ 	{ "zapret_clients", "192.168.1.0/24,10.8.0.0/24" },
+ 	{ "zapret_clients_allowed", "" },
+ 	{ "zapret_ipset_exclude", "" },
+diff --git a/trunk/user/wireguard/wgc.sh b/trunk/user/wireguard/wgc.sh
+index 0eccfbf74..49c2151af 100755
+--- a/trunk/user/wireguard/wgc.sh
++++ b/trunk/user/wireguard/wgc.sh
+@@ -370,8 +370,8 @@ start_wg()
+     (
+         flock -n 200 || exit 1
+ 
+-        set_state 0
+-        check_host_available || exit 1
++        set_state 2
++        check_host_available || { set_state 0; exit 1; }
+ 
+         nvram settmp wg_latest_handshakes_t=$(date +%s)
+         nvram unset wg_need_restart_t
+@@ -525,6 +525,9 @@ ipset_create()
+     && log "adding additional AllowedIPs to ipset '$VPN_REMOTE_IPSET'"
+ 
+     for name in $PEER_ALLOWEDIPS; do
++        case "$name" in
++            0.0.0.0/0|::/0) continue ;;
++        esac
+         ipset -q add $VPN_REMOTE_IPSET "$name" -exist
+     done
+ 
+diff --git a/trunk/user/www/dict/EN.footer b/trunk/user/www/dict/EN.footer
+index 66aeecc8e..c7c52a9bf 100644
+--- a/trunk/user/www/dict/EN.footer
++++ b/trunk/user/www/dict/EN.footer
+@@ -303,6 +303,7 @@ ConClients=Connected Clients
+ Confirmpassword=Retype Password
+ ConnectedClient=Client List
+ Connected=Connected
++StatusApplied=Applied
+ ConnectionStatus=Connection Status:
+ Connectiontype=Connection Type
+ Connect=Reconnect
+@@ -1575,6 +1576,7 @@ ZapretCustomList=added manually
+ ZapretExclusionList=exclusions
+ ZapretIPSetExclude=IPSet List to Exclude from Processing
+ ZapretLog=Detailed logging of service operation
++ZapretAutoAdd=Add automatically to the list
+ ZapretPostScript=Execute script after service state change
+ ZapretDomainLists=Domain lists
+ ZapretStrategy=Strategies
+diff --git a/trunk/user/www/dict/RU.dict b/trunk/user/www/dict/RU.dict
+index af341d5db..79277a2aa 100644
+--- a/trunk/user/www/dict/RU.dict
++++ b/trunk/user/www/dict/RU.dict
+@@ -303,6 +303,7 @@ ConClients=Подключенные клиенты
+ Confirmpassword=Введите пароль еще раз
+ ConnectedClient=Список клиентов
+ Connected=Подключено
++StatusApplied=Применено
+ ConnectionStatus=Статус подключения:
+ Connectiontype=Тип подключения
+ Connect=Подключить заново
+@@ -1582,6 +1583,7 @@ ZapretCustomList=добавлены вручную
+ ZapretExclusionList=исключения
+ ZapretIPSetExclude=Список IPSet для исключения из обработки
+ ZapretLog=Подробное логирование работы сервиса
++ZapretAutoAdd=Добавлять автоматически в список
+ ZapretPostScript=Выполнить скрипт после изменения состояния сервиса
+ ZapretDomainLists=Списки доменов
+ ZapretStrategy=Стратегии противодействия блокировкам
+diff --git a/trunk/user/www/dict/UK.dict b/trunk/user/www/dict/UK.dict
+index f2ca51aba..33e73cbd6 100644
+--- a/trunk/user/www/dict/UK.dict
++++ b/trunk/user/www/dict/UK.dict
+@@ -293,6 +293,7 @@ ConClients=Підключені клієнти
+ Confirmpassword=Введіть пароль ще раз
+ ConnectedClient=Список клієнтів
+ Connected=Підключено
++StatusApplied=Застосовано
+ ConnectionStatus=Статус підключення:
+ Connectiontype=Тип підключення
+ Connect=Підключити знову
+@@ -1545,6 +1546,7 @@ ZapretAutomaticList=доданих автоматично
+ ZapretCustomList=доданих вручну
+ ZapretExclusionList=виключених із обробки
+ ZapretDomainLists=Списки сайтів
++ZapretAutoAdd=Додавати автоматично до списку
+ ZapretStrategy=Стратегії протидії блокуванням
+ account_overflow=Дозволено лише 50 облікових записів.
+ asusddns_inputhint=Введіть ім'я
+diff --git a/trunk/user/www/n56u_ribbon_fixed/Advanced_Services_Zapret.asp b/trunk/user/www/n56u_ribbon_fixed/Advanced_Services_Zapret.asp
+index ddd1813da..5fb7e8fd2 100644
+--- a/trunk/user/www/n56u_ribbon_fixed/Advanced_Services_Zapret.asp
++++ b/trunk/user/www/n56u_ribbon_fixed/Advanced_Services_Zapret.asp
+@@ -397,6 +397,15 @@ function zapret_strategy_change(o, v) {
+                                                 </select>
+                                             </td>
+                                         </tr>
++                                        <tr>
++                                            <th><#ZapretAutoAdd#>:</th>
++                                            <td>
++                                                <select name="zapret_auto" class="input">
++                                                    <option value="1" <% nvram_match_x("", "zapret_auto", "1","selected"); %>><#checkbox_Yes#></option>
++                                                    <option value="0" <% nvram_match_x("", "zapret_auto", "0","selected"); %>><#checkbox_No#></option>
++                                                </select>
++                                            </td>
++                                        </tr>
+                                         <tr>
+                                         <tr>
+                                             <th width="50%" style="border-bottom: 0 none;"><a href="javascript:spoiler_toggle('zapret.strategy')"><#ZapretStrategy#>: <i style="scale: 75%;" class="icon-chevron-down"></i></a></th>
+@@ -452,13 +461,13 @@ function zapret_strategy_change(o, v) {
+                                                     </tr>
+                                                     <tr height="100%">
+                                                         <td style="border:0px; width: 33%; padding: 0px; padding-right: 5px; vertical-align: top;">
+-                                                            <textarea rows="20" spellcheck="false" maxlength="65536" class="span12 strategy" name="zapretc.user.list" style="height: 100%; margin-bottom: 0px"><% nvram_dump("zapretc.user.list",""); %></textarea>
++                                                            <textarea rows="20" spellcheck="false" class="span12 strategy" name="zapretc.user.list" style="height: 100%; margin-bottom: 0px"><% nvram_dump("zapretc.user.list",""); %></textarea>
+                                                         </td>
+                                                         <td style="border:0px; width: 33%; padding: 0px; padding-left: 3px; padding-right: 3px; vertical-align: top;">
+-                                                            <textarea rows="20" spellcheck="false" maxlength="16384" class="span12 strategy" name="zapretc.auto.list" style="height: 100%; margin-bottom: 0px"><% nvram_dump("zapretc.auto.list",""); %></textarea>
++                                                            <textarea rows="20" spellcheck="false" class="span12 strategy" name="zapretc.auto.list" style="height: 100%; margin-bottom: 0px"><% nvram_dump("zapretc.auto.list",""); %></textarea>
+                                                         </td>
+                                                         <td style="border:0px; width: 33%; padding: 0px; padding-left: 5px; vertical-align: top;">
+-                                                            <textarea rows="20" spellcheck="false" maxlength="65536" class="span12 strategy" name="zapretc.exclude.list" style="height: 100%; margin-bottom: 0px"><% nvram_dump("zapretc.exclude.list",""); %></textarea>
++                                                            <textarea rows="20" spellcheck="false" class="span12 strategy" name="zapretc.exclude.list" style="height: 100%; margin-bottom: 0px"><% nvram_dump("zapretc.exclude.list",""); %></textarea>
+                                                         </td>
+                                                     </tr>
+                                                 </table>
+diff --git a/trunk/user/www/n56u_ribbon_fixed/vpncli.asp b/trunk/user/www/n56u_ribbon_fixed/vpncli.asp
+index 705ce5b7c..af1ed9ad9 100644
+--- a/trunk/user/www/n56u_ribbon_fixed/vpncli.asp
++++ b/trunk/user/www/n56u_ribbon_fixed/vpncli.asp
+@@ -87,7 +87,7 @@ function initial(){
+ function update_vpnc_status(vpnc_state){
+ 	this.vpnc_state_last = vpnc_state;
+ 	if (vpnc_type == 3) {
+-		showhide_div('col_vpnc_wg_state', (vpnc_state != 0 && document.form.vpnc_enable[0].checked) ? 1 : 0);
++		showhide_div('col_vpnc_wg_state', document.form.vpnc_enable[0].checked ? 1 : 0);
+ 		if (vpnc_state == 2) {
+ 			$("col_vpnc_wg_state").innerHTML = '<#Connecting#>';
+ 			$('col_vpnc_wg_state').setAttribute('class', 'label label-warning');
+@@ -95,6 +95,9 @@ function update_vpnc_status(vpnc_state){
+ 		if (vpnc_state == 1) {
+ 			$("col_vpnc_wg_state").innerHTML = '<#Connected#>';
+ 			$('col_vpnc_wg_state').setAttribute('class', 'label label-success');
++		} else {
++			$("col_vpnc_wg_state").innerHTML = '<#StatusApplied#>';
++			$('col_vpnc_wg_state').setAttribute('class', 'label label-info');
+ 		}
+ 	} else {
+ 		showhide_div('col_vpnc_state', (vpnc_state != 0 && document.form.vpnc_enable[0].checked) ? 1 : 0);
+@@ -1542,7 +1545,7 @@ function vpnc_access_control() {
+                                     <td colspan="2">
+                                         <a href="javascript:spoiler_toggle('spoiler_vpnc_remote_network')"><span><#VPNC_RNet_List#>:</span> <i style="scale: 75%;" class="icon-chevron-down"></i></a>
+                                         <div id="spoiler_vpnc_remote_network" style="display: none">
+-                                            <textarea rows="16" wrap="off" spellcheck="false" maxlength="65536" class="span12" name="scripts.vpnc_remote_network.list" style="font-family:'Courier New'; font-size:12px; resize:vertical;"><% nvram_dump("scripts.vpnc_remote_network.list",""); %></textarea>
++                                            <textarea rows="16" wrap="off" spellcheck="false" class="span12" name="scripts.vpnc_remote_network.list" style="font-family:'Courier New'; font-size:12px; resize:vertical;"><% nvram_dump("scripts.vpnc_remote_network.list",""); %></textarea>
+                                         </div>
+                                     </td>
+                                 </tr>
+@@ -1550,7 +1553,7 @@ function vpnc_access_control() {
+                                     <td colspan="2">
+                                         <a href="javascript:spoiler_toggle('spoiler_vpnc_exclude_network')"><span><#VPNC_ExcludeList#>:</span> <i style="scale: 75%;" class="icon-chevron-down"></i></a>
+                                         <div id="spoiler_vpnc_exclude_network" style="display: none">
+-                                            <textarea rows="16" wrap="off" spellcheck="false" maxlength="65536" class="span12" name="scripts.vpnc_exclude_network.list" style="font-family:'Courier New'; font-size:12px; resize:vertical"><% nvram_dump("scripts.vpnc_exclude_network.list",""); %></textarea>
++                                            <textarea rows="16" wrap="off" spellcheck="false" class="span12" name="scripts.vpnc_exclude_network.list" style="font-family:'Courier New'; font-size:12px; resize:vertical"><% nvram_dump("scripts.vpnc_exclude_network.list",""); %></textarea>
+                                         </div>
+                                     </td>
+                                 </tr>
+diff --git a/trunk/user/zapret/zapret.sh b/trunk/user/zapret/zapret.sh
+index 71110cc0b..932d02e26 100755
+--- a/trunk/user/zapret/zapret.sh
++++ b/trunk/user/zapret/zapret.sh
+@@ -121,8 +121,16 @@ startup_args()
+     fi
+ 
+     local strategy="$(grep -v '^[[:space:]]*#' "$STRATEGY_FILE")"
+-    strategy="${strategy//$HOSTLIST_MARKER/$HOSTLIST}"
+-    strategy="${strategy//$HOSTLIST_NOAUTO_MARKER/$HOSTLIST_NOAUTO}"
++    local hostlist="$HOSTLIST"
++    local hostlist_noauto="$HOSTLIST_NOAUTO"
++
++    if [ "$(nvram get zapret_auto)" = "0" ]; then
++        hostlist="$HOSTLIST_NOAUTO"
++        hostlist_noauto="$HOSTLIST_NOAUTO"
++    fi
++
++    strategy="${strategy//$HOSTLIST_MARKER/$hostlist}"
++    strategy="${strategy//$HOSTLIST_NOAUTO_MARKER/$hostlist_noauto}"
+ 
+     echo "$strategy"
+ }

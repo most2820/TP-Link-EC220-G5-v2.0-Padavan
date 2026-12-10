@@ -1,0 +1,35 @@
+# Build artifacts
+/trunk/.config
+/trunk/images/
+/trunk/stage/
+/trunk/romfs/
+/trunk/backports/.kernel_config_md5
+/trunk/backports/Kconfig.kernel
+/trunk/backports/Kconfig.versions
+/toolchain/out/
+/toolchain/.config
+/toolchain/.config.*
+/toolchain/build.log
+
+# Object/library artifacts
+*.o
+*.o.cmd
+*.ko
+*.ko.cmd
+*.mod
+*.mod.c
+*.a
+*.so
+*.so.*
+*.d
+*.tmp
+*.log
+
+# Editor/OS junk
+*~
+*.swp
+.DS_Store
+Thumbs.db
+
+# Local output (if copied into repo)
+/output/

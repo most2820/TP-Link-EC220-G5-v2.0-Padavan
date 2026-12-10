@@ -1,0 +1,110 @@
+# Padavan для TP-Link EC220-G5 v2.0
+
+Сборка прошивки Padavan для TP-Link EC220-G5 v2.0 на чипсете **MT7620**.
+
+Базируется на форке [nilabsent/padavan-ng](https://github.com/nilabsent/padavan-ng), который в свою очередь основан на [hadzhioglu/padavan-ng](https://gitlab.com/hadzhioglu/padavan-ng) и оригинальном проекте Padavan.
+
+## Особенности
+
+- Процессор MT7620 @ 600 MHz
+- Wi-Fi 2.4 ГГц (RT3092 v2.7) + 5 ГГц (MT7612E v3.0)
+- IPv6 и IPSec
+- OpenVPN, WireGuard и **AmneziaWG 3.1**
+- HTTPS, SSL/TLS
+- ZRAM и SFE (ускорение NAT)
+- DNSCrypt, Stubby, HTTPS-DNS-Proxy
+- **Zapret** (`nfqws`) и `ipset`
+- XUPNPD, SFTP, EoIP
+- Русский интерфейс
+
+## Изменения в этой сборке
+
+- **AmneziaWG 3.1**: модуль ядра и tools, поддержка `jc/jmin/jmax`, `s1-s4`, `h1-h4`, `i1-i5`, header protection, content padding, rekey/timeout-параметров.
+- **Статус VPN в UI**: отображаются «Применено», «Подключение», «Подключено»; раньше при состоянии `0` статус скрывался.
+- **Маршрутизация удалённых сетей**: `0.0.0.0/0` и `::/0` больше не попадают в IPv4-ipset `vpn.remote`, из-за чего split-tunnel мог матчить весь трафик.
+- **Списки VPN**: сняты ограничения `maxlength` для удалённых и исключаемых сетей.
+- **Zapret**:
+  - сняты `maxlength` со списков «добавлены вручную», «добавлены автоматически», «исключения»;
+  - добавлен переключатель `zapret_auto` («Добавлять автоматически в список»: Да/Нет).
+- **Сборка `accel-pptpd`**: добавлен `-std=gnu11` для совместимости с современным host-gcc (C23).
+
+Подробный патч с изменениями: [`firmware-changes.patch`](firmware-changes.patch).
+
+## Сборка
+
+### Зависимости (Ubuntu 24.04)
+
+```sh
+apt install --no-install-recommends -y \
+  autoconf automake autopoint cmake bison build-essential flex gawk gettext \
+  git gperf libtool libtool-bin pkg-config fakeroot kmod cpio doxygen texinfo \
+  help2man libncurses5-dev zlib1g-dev libsqlite3-dev gcc-multilib curl dos2unix \
+  unzip wget locales xxd libltdl-dev libgmp3-dev libmpfr-dev libarchive-tools \
+  libblkid-dev ca-certificates zstd mc
+```
+
+### Тулчейн
+
+Сборка ожидает тулчейн в `../toolchain/out` относительно `trunk/`.
+
+Можно использовать готовый тулчейн `hadzhioglu/padavan-ng`:
+
+```sh
+wget -qO- https://gitlab.com/api/v4/projects/hadzhioglu%2Fpadavan-ng/packages/generic/toolchain/latest/toolchain.tzst \
+  | tar -C . --zstd -xf -
+```
+
+### Конфигурация и сборка
+
+```sh
+cp build.config trunk/.config
+
+cd trunk
+./clear_tree.sh
+./build_firmware.sh
+```
+
+Готовый образ появится в `trunk/images/`.
+
+## Прошивка
+
+### Обновление через веб-интерфейс
+
+1. Подключитесь к роутеру по LAN (не по Wi-Fi).
+2. Откройте веб-интерфейс Padavan.
+3. Администрирование → Обновление прошивки.
+4. Выберите `.bin` (не архив) и нажмите «Обновить».
+5. Дождитесь перезагрузки (3–5 минут).
+
+### Восстановление через TFTP
+
+1. Отключите брандмауэр Windows.
+2. Подключите кабель в LAN-порт.
+3. Задайте IP ПК `192.168.0.66`.
+4. Запустите `tftpd64` и положите `tp_recovery.bin` в папку TFTP.
+5. Выключите роутер, зажмите Reset, включите питание.
+6. Через 10–15 секунд отпустите Reset и дождитесь завершения прошивки.
+
+## Готовые образы
+
+Смотрите раздел [Releases](../../releases):
+
+- `TL_EC220_G5-V2_3.4.3.9L-***.bin` — обновление через веб-интерфейс.
+- `tp_recovery.bin` — восстановление через TFTP (128 KiB нулей + web-образ).
+
+## Ограничения
+
+- Рекомендуется проверять на устройстве: TFTP-восстановление, обновление через web, Wi-Fi, установку AWG-соединения, маршрутизацию удалённых сетей и работу zapret.
+- Реальные ключи и секреты в репозиторий не включены. Конфигурация AmneziaWG задаётся через веб-интерфейс (`vpnc_awg_*`).
+
+## Благодарности
+
+- Оригинальный проект Padavan
+- [hadzhioglu/padavan-ng](https://gitlab.com/hadzhioglu/padavan-ng)
+- [nilabsent/padavan-ng](https://github.com/nilabsent/padavan-ng)
+- AmneziaVPN / AmneziaWG
+- Zapret
+
+## Лицензия
+
+Проект основан на Padavan-NG и следует его условиям лицензирования.
