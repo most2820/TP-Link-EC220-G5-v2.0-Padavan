@@ -3,6 +3,7 @@
 Сборка прошивки Padavan для TP-Link EC220-G5 v2.0 на чипсете **MT7620**.
 
 Базируется на форке [nilabsent/padavan-ng](https://github.com/nilabsent/padavan-ng)
+
 ## Особенности
 
 - Процессор MT7620 @ 600 MHz
@@ -97,7 +98,6 @@ cd trunk
 ## Благодарности
 
 - Оригинальный проект Padavan
-- [hadzhioglu/padavan-ng](https://gitlab.com/hadzhioglu/padavan-ng)
 - [nilabsent/padavan-ng](https://github.com/nilabsent/padavan-ng)
 - AmneziaVPN / AmneziaWG
 - Zapret
