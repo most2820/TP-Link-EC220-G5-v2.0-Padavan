@@ -1,0 +1,133 @@
+name: Build firmware
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: firmware-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: registry.gitlab.com/hadzhioglu/padavan-ng
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    outputs:
+      asset_name: ${{ steps.package.outputs.asset_name }}
+      version: ${{ steps.package.outputs.version }}
+      tag: ${{ steps.package.outputs.tag }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Prepare build
+        run: |
+          git config --global --add safe.directory '*'
+          wget -qO- "https://gitlab.com/api/v4/projects/hadzhioglu%2Fpadavan-ng/packages/generic/toolchain/latest/toolchain.tzst" | tar -C . --zstd -xf -
+          sed -i 's/\r$//' build.config
+          cp build.config trunk/.config
+
+      - name: Build firmware
+        run: |
+          cd trunk
+          ./clear_tree.sh
+          ./build_firmware.sh
+
+      - name: Package artifacts
+        id: package
+        run: |
+          set -euo pipefail
+
+          FW_FILE_NAME="$(find trunk/images -maxdepth 1 -type f -name '*.bin' -printf '%T@ %f\n' | sort -n | tail -1 | cut -d' ' -f2-)"
+          if [[ -z "$FW_FILE_NAME" ]]; then
+            echo "Firmware .bin not found" >&2
+            exit 1
+          fi
+
+          if [[ "$FW_FILE_NAME" != TL_EC220_G5-V2_3.4.4.0-*.bin ]]; then
+            echo "Unexpected firmware name: $FW_FILE_NAME" >&2
+            exit 1
+          fi
+
+          BASE="${FW_FILE_NAME%.bin}"
+          SUFFIX="${BASE#TL_EC220_G5-V2_3.4.4.0-}"
+          FW_ASSET="TL_EC220_G5-V2_3.4.3.9L-${SUFFIX}.bin"
+
+          if [[ "$FW_ASSET" != TL_EC220_G5-V2_3.4.3.9L-*.bin ]]; then
+            echo "Unexpected release asset name: $FW_ASSET" >&2
+            exit 1
+          fi
+
+          cp "trunk/images/$FW_FILE_NAME" "$FW_ASSET"
+
+          dd if=/dev/zero of=128kempty.bin bs=128k count=1
+          cat 128kempty.bin "$FW_ASSET" > tp_recovery.bin
+          rm -f 128kempty.bin
+
+          VERSION="${FW_ASSET#TL_EC220_G5-V2_}"
+          VERSION="${VERSION%.bin}"
+          TAG="release-$(date -u +%Y.%m.%d_%H.%M.%S)"
+
+          echo "asset_name=$FW_ASSET" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Upload firmware
+        uses: actions/upload-artifact@v4
+        with:
+          name: firmware
+          path: |
+            ${{ steps.package.outputs.asset_name }}
+            tp_recovery.bin
+          retention-days: 7
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download firmware
+        uses: actions/download-artifact@v4
+        with:
+          name: firmware
+
+      - name: Create release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.build.outputs.tag }}
+          name: Padavan EC220-G5 v2 (${{ needs.build.outputs.version }})
+          body: |
+            ## Padavan для TP-Link EC220-G5 v2.0
+
+            Версия: `${{ needs.build.outputs.version }}`
+            Прошивка: AmneziaWG 3.1 + zapret.
+
+            ### Файлы
+            - `${{ needs.build.outputs.asset_name }}` — обновление через веб-интерфейс.
+            - `tp_recovery.bin` — восстановление через TFTP.
+
+            ### Установка через TFTP
+            1. Настройте IP компьютера `192.168.0.66`.
+            2. Запустите TFTP-сервер и положите `tp_recovery.bin` в его каталог.
+            3. Выключите роутер, зажмите Reset, включите питание.
+            4. Через 10-15 секунд отпустите Reset и дождитесь прошивки.
+            5. Верните автоматическое получение IP.
+
+            ### Обновление через веб-интерфейс
+            1. Подключитесь по LAN.
+            2. Откройте `http://192.168.1.1`.
+            3. Администрирование -> Обновление прошивки.
+            4. Выберите `.bin` и дождитесь перезагрузки.
+          files: |
+            ${{ needs.build.outputs.asset_name }}
+            tp_recovery.bin
+          fail_on_unmatched_files: true
+          draft: false
+          prerelease: false
