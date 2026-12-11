@@ -347,8 +347,8 @@ get_eeprom_params(void)
 #endif
 #if defined(FWREVSTR)
 	if (sizeof(FWREVSTR) > 0) {
-		// copy only 7 symbols of revision version
-		strncat(fwver_sub, "_"FWREVSTR, 8);
+		// append the full revision, matching the release asset name
+		strncat(fwver_sub, "-"FWREVSTR, sizeof(fwver_sub) - strlen(fwver_sub) - 1);
 	}
 #endif
 	nvram_set_temp("productid", trim_r(productid));

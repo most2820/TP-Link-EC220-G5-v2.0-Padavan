@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: write
+  id-token: write
 
 concurrency:
   group: firmware-${{ github.ref }}
@@ -96,6 +97,20 @@ jobs:
         with:
           name: firmware
 
+      - name: Install cosign
+        uses: sigstore/cosign-installer@v3
+
+      - name: Generate and sign checksums
+        run: |
+          set -euo pipefail
+          sha256sum "${{ needs.build.outputs.asset_name }}" tp_recovery.bin > SHA256SUMS
+          cosign sign-blob --yes --bundle SHA256SUMS.bundle SHA256SUMS
+          cosign verify-blob \
+            --bundle SHA256SUMS.bundle \
+            --certificate-identity "https://github.com/${{ github.repository }}/.github/workflows/build.yml@refs/heads/main" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            SHA256SUMS
+
       - name: Create release
         uses: softprops/action-gh-release@v2
         with:
@@ -107,9 +122,25 @@ jobs:
             Версия: `${{ needs.build.outputs.version }}`
             Прошивка: AmneziaWG 3.1 + zapret.
 
+            ### Изменения
+            - Адаптивный мобильный веб-интерфейс.
+            - Версия в веб-интерфейсе совпадает с именем файла релиза.
+            - Контрольные суммы SHA-256 и подпись cosign.
+
             ### Файлы
             - `${{ needs.build.outputs.asset_name }}` — обновление через веб-интерфейс.
             - `tp_recovery.bin` — восстановление через TFTP.
+            - `SHA256SUMS` — контрольные суммы SHA-256.
+            - `SHA256SUMS.bundle` — подпись cosign (keyless).
+
+            ### Проверка
+            ```bash
+            sha256sum -c SHA256SUMS
+            cosign verify-blob --bundle SHA256SUMS.bundle \
+              --certificate-identity "https://github.com/${{ github.repository }}/.github/workflows/build.yml@refs/heads/main" \
+              --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+              SHA256SUMS
+            ```
 
             ### Установка через TFTP
             1. Настройте IP компьютера `192.168.0.66`.
@@ -126,6 +157,8 @@ jobs:
           files: |
             ${{ needs.build.outputs.asset_name }}
             tp_recovery.bin
+            SHA256SUMS
+            SHA256SUMS.bundle
           fail_on_unmatched_files: true
           draft: false
           prerelease: false
